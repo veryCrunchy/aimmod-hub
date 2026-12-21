@@ -82,6 +82,6 @@ func newStaticSitemapHandler(origin string) http.Handler {
 		writeSitemap(w, r, sitemapURLSet{
 			Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9",
 			URLs:  urls,
-		})
+		}, true)
 	})
 }

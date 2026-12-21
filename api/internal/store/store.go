@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	hubv1 "github.com/veryCrunchy/aimmod-hub/gen/go/aimmod/hub/v1"
@@ -514,6 +515,7 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	}
 	cfg.MaxConns = 8
 	cfg.MinConns = 1
+	cancelAbandonedQueries(cfg)
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -527,6 +529,19 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	}
 
 	return store, nil
+}
+
+// cancelAbandonedQueries makes PostgreSQL stop a query once its client is
+// gone. A request that gives up closes its connection, but the server only
+// notices that when it next writes to the client, so without this an abandoned
+// query runs to completion and its replacement is started on a new connection.
+func cancelAbandonedQueries(cfg *pgxpool.Config) {
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		// Servers before PostgreSQL 14 do not know the setting. They keep
+		// working as before.
+		_, _ = conn.Exec(ctx, `SET client_connection_check_interval = '5s'`)
+		return nil
+	}
 }
 
 func (s *Store) Close() {
